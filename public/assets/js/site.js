@@ -18,12 +18,32 @@
   sections.forEach(function (s) { io.observe(s); });
 })();
 
-// Vídeos de fundo: só baixam quando visíveis (no celular ficam ocultos)
+// Vídeos de fundo: só baixam quando visíveis (no celular ficam ocultos). A capa (data-poster)
+// aparece na hora; o vídeo só começa a baixar depois que a página terminou de carregar, para não
+// disputar a conexão com o resto da página. Com "economia de dados" ou "reduzir movimento"
+// ligados no aparelho, fica só a capa.
 document.addEventListener('DOMContentLoaded', function () {
-  document.querySelectorAll('video[data-src]').forEach(function (v) {
-    if (v.offsetParent === null) return;
-    v.src = v.dataset.src;
-    var p = v.play();
-    if (p && p.catch) p.catch(function () {});
+  var videos = [].filter.call(document.querySelectorAll('video[data-src]'), function (v) {
+    if (v.offsetParent === null) return false;
+    if (v.dataset.poster) v.poster = v.dataset.poster;
+    return true;
   });
+  if (!videos.length) return;
+  var semVideo = (navigator.connection && navigator.connection.saveData) ||
+    (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (semVideo) return;
+  function iniciar() {
+    videos.forEach(function (v) {
+      v.preload = 'auto';
+      v.src = v.dataset.src;
+      var p = v.play();
+      if (p && p.catch) p.catch(function () {});
+    });
+  }
+  function depoisDoLoad() {
+    if ('requestIdleCallback' in window) requestIdleCallback(iniciar, { timeout: 1500 });
+    else setTimeout(iniciar, 200);
+  }
+  if (document.readyState === 'complete') depoisDoLoad();
+  else window.addEventListener('load', depoisDoLoad);
 });
